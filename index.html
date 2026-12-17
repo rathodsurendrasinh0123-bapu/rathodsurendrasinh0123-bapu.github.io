@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chhotu aur Patang</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17324d">
+<meta name="claude:search" content="Chhotu aur Patang is a one-button rooftop running game. A boy runs across rooftops, jumps and double jumps over gaps, and catches kites for points. Instructions are in Hinglish.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;background:#7cc7e8;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#score{position:fixed;top:env(safe-area-inset-top,0px);left:16px;font:700 1.2rem system-ui,sans-serif;color:#17324d;padding-top:12px}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(23,50,77,.85)}
+h1{font:700 2.4rem Georgia,serif;color:#ffd23f;margin:0}
+p{max-width:30ch;line-height:1.6}
+button{font:600 1.1rem system-ui,sans-serif;background:#ffd23f;color:#17324d;border:0;border-radius:99px;padding:14px 36px;cursor:pointer}
+#tools{position:fixed;right:12px;top:calc(44px + env(safe-area-inset-top,0px));display:flex;gap:8px;z-index:2}
+#tools button{padding:8px 12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="score"></div>
+<div id="tools"><button id="pause" aria-label="Pause">⏸</button><button id="mute" aria-label="Sound">🔊</button></div>
+<div id="menu">
+<h1>Chhotu aur Patang</h1>
+<p id="msg">Tap ya Space dabakar koodo. Hawa mein dobara dabao to double jump. Patang pakdo aur chhat se girna mat!</p>
+<button id="go">Daudo</button>
+</div>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d'),$=id=>document.getElementById(id),R=Math.random;
+const H=480;let W,k,roofs,kites,boy,speed,meter,count,on=false,paused=false,level=1,muted=false,ac;
+function beep(f,to,len=.12){
+  if(muted)return;
+  try{
+    ac=ac||new AudioContext();ac.resume();
+    const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+    o.type='triangle';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(to,n+len);
+    g.gain.setValueAtTime(.15,n);g.gain.exponentialRampToValueAtTime(.001,n+len);
+    o.connect(g).connect(ac.destination);o.start(n);o.stop(n+len);
+  }catch(e){}
+}
+function setPause(v){if(!on)return;paused=v;$('pause').textContent=v?'▶':'⏸'}
+$('pause').onclick=e=>{setPause(!paused);e.currentTarget.blur()};
+$('mute').onclick=e=>{muted=!muted;e.currentTarget.textContent=muted?'🔇':'🔊';e.currentTarget.blur()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)setPause(true)});
+function size(){
+  const d=devicePixelRatio||1;k=cv.clientHeight/H;W=cv.clientWidth/k;
+  cv.width=cv.clientWidth*d;cv.height=cv.clientHeight*d;x.setTransform(d*k,0,0,d*k,0,0);
+}
+addEventListener('resize',size);size();
+function addRoof(){
+  const last=roofs[roofs.length-1];
+  const gap=60+R()*70,w=170+R()*180,y=Math.max(260,Math.min(400,last.y+(R()*120-60)));
+  const r={x:last.x+last.w+gap,y,w,c:['#c8553d','#e09f3e','#7b5ea7','#3c8d7a'][R()*4|0]};
+  roofs.push(r);
+  if(R()<.7)kites.push({x:r.x-gap/2+R()*60,y:y-80-R()*90,c:R()<.5?'#e63946':'#ffd23f'});
+}
+function start(){
+  roofs=[{x:0,y:340,w:Math.max(500,W),c:'#c8553d'}];kites=[];
+  boy={x:80,y:340,vy:0,jumps:2};speed=190;meter=0;count=0;
+  while(roofs[roofs.length-1].x<W+400)addRoof();
+  level=1;on=true;setPause(false);$('menu').style.display='none';
+}
+function jump(){if(on&&!paused&&boy.jumps>0){beep(boy.jumps===2?300:450,boy.jumps===2?600:900);boy.vy=boy.jumps===2?-520:-440;boy.jumps--}}
+cv.onpointerdown=jump;
+addEventListener('keydown',e=>{if(on&&(e.code==='Space'||e.code==='ArrowUp')){e.preventDefault();if(!e.repeat)jump()}});
+$('go').onclick=start;
+function over(){
+  on=false;beep(300,60,.5);const s=Math.floor(meter)+count*25;
+  let best=0;try{best=+localStorage.getItem('chhotuBest')||0}catch(e){}
+  if(s>best){best=s;try{localStorage.setItem('chhotuBest',s)}catch(e){}}
+  $('msg').textContent=`Arre! Chhotu gir gaya. Score ${s}, patang ${count}. Best ${best}.`;
+  $('go').textContent='Phir se daudo';$('menu').style.display='flex';
+}
+function update(dt){
+  meter+=speed*dt/30;
+  const next=1+Math.floor(meter/200);
+  if(next>level){level=next;beep(500,1500,.4)}
+  speed=Math.min(420,160+level*30);
+  const dx=speed*dt,oldY=boy.y;
+  roofs.forEach(r=>r.x-=dx);kites.forEach(q=>q.x-=dx);
+  boy.vy+=1400*dt;boy.y+=boy.vy*dt;
+  for(const r of roofs){
+    if(boy.x+8>r.x&&boy.x-8<r.x+r.w&&boy.vy>=0&&oldY<=r.y+1&&boy.y>=r.y){boy.y=r.y;boy.vy=0;boy.jumps=2}
+  }
+  if(boy.vy>0&&boy.jumps===2)boy.jumps=1;
+  kites=kites.filter(q=>{
+    if(Math.abs(q.x-boy.x)<26&&Math.abs(q.y-(boy.y-28))<38){count++;beep(900,1400);return false}
+    return q.x>-30;
+  });
+  if(roofs[0].x+roofs[0].w<-20)roofs.shift();
+  while(roofs[roofs.length-1].x<W+400)addRoof();
+  if(boy.y>H+60)over();
+}
+function box(a,b,w,h,c){x.fillStyle=c;x.fillRect(a,b,w,h)}
+function circle(a,b,r,c){x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function line(a,b,c,d,col,w){x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke()}
+function draw(t){
+  const time=(level-1)%3;
+  box(0,0,W,H,['#7cc7e8','#f4a261','#4a5a8f'][time]);
+  circle(W-60,110,30,['#fff0a8','#ffdd80','#f1f4ff'][time]);
+  if(time===2)for(let i=0;i<30;i++)circle((i*137)%W,(i*71)%220,1.3,'#fff');
+  const shift=(meter*8)%90;
+  for(let i=0;i<W/90+2;i++){const n=i+Math.floor(meter*8/90);box(i*90-shift,250+(n*53%80),70,H,'rgba(23,50,77,.25)')}
+  $('score').style.color=time===2?'#fff':'#17324d';
+  for(const r of roofs){
+    box(r.x,r.y,r.w,H-r.y,r.c);box(r.x-4,r.y,r.w+8,10,'#f4e1c1');
+    for(let i=r.x+20;i<r.x+r.w-30;i+=52)box(i,r.y+34,22,30,'#17324d');
+  }
+  for(const q of kites){
+    x.fillStyle=q.c;x.beginPath();x.moveTo(q.x,q.y-18);x.lineTo(q.x+14,q.y);x.lineTo(q.x,q.y+18);x.lineTo(q.x-14,q.y);x.fill();
+    line(q.x,q.y+18,q.x-8+Math.sin(t/150)*5,q.y+40,'#17324d',1.5);
+  }
+  const {x:a,y:b}=boy,s=boy.vy?.8:Math.sin(t/70);
+  line(a,b-20,a+s*11,b-2,'#17324d',6);line(a,b-20,a-s*11,b-2,'#17324d',6);
+  line(a,b-22,a,b-38,'#e63946',13);
+  line(a,b-35,a-s*12,b-24,'#a8693f',4);line(a,b-35,a+s*12,boy.vy?b-52:b-24,'#a8693f',4);
+  circle(a,b-49,11,'#a8693f');circle(a-2,b-54,10,'#1d130c');circle(a+5,b-50,1.8,'#000');
+  $('score').textContent=`Level ${level}  |  Score ${Math.floor(meter)+count*25}  |  Patang ${count}`;
+}
+let last=0;
+function loop(t){
+  const dt=Math.min(.033,(t-last)/1000);last=t;
+  if(on&&!paused)update(dt);
+  if(boy)draw(t);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
